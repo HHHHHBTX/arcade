@@ -1,7 +1,8 @@
+﻿
 <script>
   import { onMount } from 'svelte';
 
-  const API = 'https://hhhhhbtx-arcade-api.onrender.com/api';
+  const API = '/api';
 
   const cells = Array.from({ length: 100 }, (_, i) => ({
     x: i % 10,
@@ -17,7 +18,6 @@
 
   let email = $state('');
   let password = $state('');
-  let token = $state('');
   let user = $state(/** @type {User|null} */ (null));
   let games = $state(/** @type {Summary[]} */ ([]));
   let game = $state(/** @type {Game|null} */ (null));
@@ -51,10 +51,6 @@
   async function request(path, method = 'GET', body) {
     const headers = new Headers();
 
-    if (token) {
-      headers.set('Authorization', `Bearer ${token}`);
-    }
-
     if (body !== undefined) {
       headers.set('Content-Type', 'application/json');
     }
@@ -62,6 +58,7 @@
     const response = await fetch(API + path, {
       method,
       headers,
+      credentials: 'same-origin',
       body: body === undefined
         ? undefined
         : JSON.stringify(body)
@@ -122,7 +119,6 @@
       }
 
       user = data.user;
-      token = data.token;
       password = '';
 
       await loadGames();
@@ -134,9 +130,9 @@
       await request('/auth/logout', 'POST');
 
       user = null;
-      token = '';
       game = null;
       games = [];
+      password = '';
     });
   }
 
@@ -227,7 +223,7 @@
     polling = true;
 
     const id = game?.id;
-    const session = token;
+    const session = user?.id;
 
     try {
       const data = await request(
@@ -235,7 +231,7 @@
       );
 
       if (
-        token !== session ||
+        user?.id !== session ||
         busy ||
         game?.id !== id
       ) return;
@@ -251,7 +247,7 @@
         games = data.games || [];
       }
     } catch (e) {
-      if (token === session && !busy) {
+      if (user?.id === session && !busy) {
         report(e);
       }
     } finally {
@@ -260,6 +256,18 @@
   }
 
   onMount(() => {
+    run(async () => {
+      try {
+        const data = await request('/auth/me');
+        user = data.user;
+      } catch {
+        user = null;
+        return;
+      }
+
+      await loadGames();
+    });
+
     const timer = setInterval(refresh, 3000);
 
     return () => clearInterval(timer);
@@ -405,20 +413,22 @@
 
         {#each games as item (item.id)}
 
-          <div class="bs-row bs-item">
+          <div class="bs-item bs-row">
 
             <div>
+
               <strong>
                 Game {item.id.slice(-6)}
               </strong>
 
               <p>
-                {item.players.length}/2 players
+                Players: {item.players.length}/2
               </p>
 
               <span class="bs-status">
                 {item.status}
               </span>
+
             </div>
 
             {#if item.players.some(p => p.id === user?.id)}
