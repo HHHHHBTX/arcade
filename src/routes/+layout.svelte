@@ -3,14 +3,14 @@
   import favicon from '#lib/assets/favicon.svg';
   import { page } from '$app/state';
 
-  /** @type {{ children: import('svelte').Snippet }} */
-  let { children } = $props();
+  /** @type {import('./$types').LayoutProps} */
+  let { data, children } = $props();
 
   const links = [
     { name: 'Home', path: '/' },
     { name: 'Crossword', path: '/game' },
     { name: '2048', path: '/2048' },
-    { name: 'Battleship', path: '/battleship' },
+    { name: 'Battleship', path: '/games/battleship' },
     { name: 'About', path: '/about' },
     { name: 'Contact', path: '/contact' }
   ];
@@ -36,14 +36,32 @@
         <li>
           <a
             href={link.path}
-            aria-current={page.url.pathname === link.path ? 'page' : undefined}
-            class:active={page.url.pathname === link.path}
+            aria-current={(page.url.pathname === link.path || (link.path !== '/' && page.url.pathname.startsWith(link.path + '/'))) ? 'page' : undefined}
+            class:active={(page.url.pathname === link.path || (link.path !== '/' && page.url.pathname.startsWith(link.path + '/')))}
           >
             {link.name}
           </a>
         </li>
       {/each}
     </ul>
+      <div class="arcade-account">
+      {#if data.user}
+        <span>Signed in as {data.user.email}</span>
+        <button type="button" onclick={async () => {
+          const response = await fetch('/api/auth/logout', {
+            method: 'POST'
+          });
+          if (response.ok) {
+            window.location.href = '/login';
+          } else {
+            alert('Unable to log out.');
+          }
+        }}>Log Out</button>
+      {:else}
+        <a href="/login">Login</a>
+        <a href="/register">Register</a>
+      {/if}
+    </div>
   </nav>
 </header>
 
@@ -162,5 +180,31 @@
       font-size: 0.9rem;
       padding: 8px;
     }
+  }
+  .arcade-account {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 8px;
+  }
+
+  .arcade-account a {
+    color: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+  }
+
+  .arcade-account button {
+    padding: 8px 14px;
+    border: 1px solid currentColor;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+
+  .arcade-account a:focus-visible,
+  .arcade-account button:focus-visible {
+    outline: 3px solid #ffcc66;
+    outline-offset: 3px;
   }
 </style>
