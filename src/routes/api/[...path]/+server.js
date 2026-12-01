@@ -1,3 +1,4 @@
+
 import { json } from '@sveltejs/kit';
 
 const API = 'https://hhhhhbtx-arcade-api.onrender.com/api';
@@ -10,7 +11,8 @@ async function proxy({ request, params, cookies, fetch, url }) {
 
   const allowed =
     /^auth\/(signup|login|logout|me)$/.test(path) ||
-    /^games(?:\/[a-f0-9]{24}(?:\/(?:players|shots))?)?$/.test(path);
+    /^games(?:\/[a-f0-9]{24}(?:\/(?:players|shots))?)?$/.test(path) ||
+    (path === 'games/finished' && method === 'GET');
 
   if (!allowed) {
     return json({ error: 'Not found' }, { status: 404 });

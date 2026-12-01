@@ -1,4 +1,4 @@
-﻿
+
 <script>
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
@@ -37,11 +37,11 @@
   );
 
   let own = $derived(
-    index >= 0 ? game?.boards[index] : undefined
+    index >= 0 ? game?.boards[index] : game?.boards[0]
   );
 
   let enemy = $derived(
-    index >= 0 ? game?.boards[1 - index] : undefined
+    index >= 0 ? game?.boards[1 - index] : game?.boards[1]
   );
 
   let myTurn = $derived(
@@ -110,8 +110,20 @@
   }
 
   async function loadGames() {
+    const completed = await request('/games/finished');
+
+    if (!user) {
+      games = completed.games || [];
+      return;
+    }
+
     const data = await request('/games');
-    games = data.games || [];
+
+    const all = [...(data.games || []), ...(completed.games || [])];
+
+    games = [...new Map(
+      all.map(item => [item.id, item])
+    ).values()];
   }
 
   async function loadCurrentPage() {
@@ -250,7 +262,8 @@
   }
 
   async function refresh() {
-    if (!user || busy || polling || loading) return;
+    if (busy || polling || loading) return;
+    if (!user && gameId) return;
 
     polling = true;
 
@@ -258,9 +271,12 @@
     const session = sessionVersion;
 
     try {
-      const data = await request(
-        id ? `/games/${id}` : '/games'
-      );
+      if (!id) {
+        await loadGames();
+        return;
+      }
+
+      const data = await request(`/games/${id}`);
 
       if (
         sessionVersion !== session ||
@@ -304,6 +320,7 @@
             e.status === 401
           ) {
             user = null;
+            await loadCurrentPage();
             return;
           }
 
@@ -366,7 +383,7 @@
       </p>
     </section>
 
-  {:else if !user}
+  {:else if !user && !game}
 
     <section class="bs-panel bs-auth">
 
@@ -435,6 +452,36 @@
 
     </section>
 
+    {#if !gameId}
+      <section class="bs-panel">
+        <h2>Completed Games</h2>
+
+        <p>Watch completed Battleship games without logging in.</p>
+
+        {#each games as item (item.id)}
+          <div class="bs-item bs-row">
+            <div>
+              <strong>Game {item.id.slice(-6)}</strong>
+              <p>Status: Finished</p>
+            </div>
+
+            <button
+              disabled={busy}
+              onclick={() => openGame(item.id)}
+            >
+              View Game
+            </button>
+          </div>
+        {:else}
+          <p>No completed games yet.</p>
+        {/each}
+      </section>
+    {:else}
+      <section class="bs-panel">
+        <a href="/games/battleship">Back to Lobby</a>
+      </section>
+    {/if}
+
   {:else}
 
     <section class="bs-panel">
@@ -447,17 +494,21 @@
             {gameId ? 'Battle Station' : 'Game Lobby'}
           </h2>
 
-          <p>Signed in as {user.email}</p>
+          <p>{user ? `Signed in as ${user.email}` : "Guest — Spectator Mode"}</p>
 
         </div>
 
-        <button
-          class="bs-secondary"
-          disabled={busy}
-          onclick={logout}
-        >
-          Log Out
-        </button>
+        {#if user}
+          <button
+            class="bs-secondary"
+            disabled={busy}
+            onclick={logout}
+          >
+            Log Out
+          </button>
+        {:else}
+          <a href="/login">Log In</a>
+        {/if}
 
       </div>
 
@@ -536,6 +587,15 @@
                 Open Game
               </button>
 
+            {:else if item.status === 'finished'}
+
+              <button
+                disabled={busy}
+                onclick={() => openGame(item.id)}
+              >
+                View Game
+              </button>
+
             {:else if item.status === 'waiting'}
 
               <button
@@ -590,7 +650,7 @@
 
             {#if game.status === 'finished'}
 
-              {game.winner === user.id
+              {game.winner === user?.id
                 ? 'You win!'
                 : index >= 0
                   ? 'You lose.'
@@ -612,10 +672,17 @@
 
           </h3>
 
-          <p>
-            Opponent:
-            {game.players[1 - index]?.email ?? 'Waiting'}
-          </p>
+          {#if game.status === 'finished'}
+            <p>
+              Winner:
+              {game.players.find(p => p.id === game?.winner)?.email ?? 'Unknown'}
+            </p>
+          {:else}
+            <p>
+              Opponent:
+              {game.players[1 - index]?.email ?? 'Waiting'}
+            </p>
+          {/if}
 
         </div>
 
@@ -623,14 +690,14 @@
 
           {#each [
             {
-              name: 'Your Fleet',
+              name: index >= 0 ? 'Your Fleet' : 'Player 1 Fleet',
               board: own,
               target: false
             },
             {
-              name: 'Enemy Waters',
+              name: index >= 0 ? 'Enemy Waters' : 'Player 2 Fleet',
               board: enemy,
-              target: true
+              target: index >= 0 && game?.status === 'active'
             }
           ] as side}
 
