@@ -226,6 +226,11 @@
    * @param {number} y
    */
   function kind(board, x, y) {
+    if (board?.sunkShips?.some(ship =>
+      ship.cells.some(cell => cell.x === x && cell.y === y)
+    )) {
+      return 'sunk';
+    }
     const shot = shotAt(board, x, y);
 
     if (shot) {
@@ -742,7 +747,7 @@
                       }
                       onclick={() => fire(cell.x, cell.y)}
                     >
-                      {state === 'hit'
+                      {state === 'sunk' ? '#' : state === 'hit'
                         ? '×'
                         : state === 'miss'
                           ? '•'
@@ -758,7 +763,7 @@
                       aria-label={label}
                       role="img"
                     >
-                      {state === 'hit'
+                      {state === 'sunk' ? '#' : state === 'hit'
                         ? '×'
                         : state === 'miss'
                           ? '•'
@@ -805,7 +810,7 @@
           </span>
 
           <span>
-            <i class="legend-water"></i>
+            <i class="legend-sunk"></i> Sunk (#)</span><span><i class="legend-water"></i>
             Water
           </span>
 
@@ -1078,6 +1083,12 @@
     color: white;
   }
 
+  .bs-board .sunk {
+    background: #581c87;
+    color: #ffffff;
+    font-weight: bold;
+  }
+
   .bs-board .miss {
     background: #cbd5e1;
   }
@@ -1138,6 +1149,10 @@
 
   .legend-miss {
     background: #cbd5e1;
+  }
+
+  .legend-sunk {
+    background: #581c87;
   }
 
   .legend-water {
