@@ -10,6 +10,7 @@
     { name: 'Home', path: '/' },
     { name: 'Crossword', path: '/game' },
     { name: '2048', path: '/2048' },
+    { name: 'Battleship', path: '/battleship' },
     { name: 'About', path: '/about' },
     { name: 'Contact', path: '/contact' }
   ];
@@ -20,13 +21,17 @@
   <link rel="stylesheet" href="/css/shared.css" />
 </svelte:head>
 
-<a class="skip-link" href="#main-content">Skip to content</a>
+<a class="arcade-skip-link" href="#main-content">
+  Skip to content
+</a>
 
-<header>
-  <nav aria-label="Main navigation">
-    <div class="brand">Hang Liu's Arcade</div>
+<header class="arcade-header">
+  <nav class="arcade-nav" aria-label="Main navigation">
+    <div class="arcade-brand">
+      Hang Liu's Arcade
+    </div>
 
-    <ul>
+    <ul class="arcade-nav-links">
       {#each links as link (link.path)}
         <li>
           <a
@@ -54,54 +59,71 @@
     color: #172033;
   }
 
-  header {
+  .arcade-header {
+    display: block;
+    width: 100%;
     background: #172033;
     color: white;
   }
 
-  nav {
+  .arcade-nav {
     max-width: 1100px;
-    margin: auto;
+    margin: 0 auto;
     padding: 16px 24px;
     display: flex;
     justify-content: space-between;
     align-items: center;
     flex-wrap: wrap;
     gap: 16px;
+    box-sizing: border-box;
   }
 
-  .brand {
+  .arcade-brand {
+    display: block;
+    color: #ffffff;
     font-size: 1.3rem;
     font-weight: bold;
+    line-height: 1.5;
+    white-space: nowrap;
   }
 
-  ul {
+  .arcade-nav-links {
     display: flex;
+    align-items: center;
     flex-wrap: wrap;
-    gap: 12px;
+    gap: 8px;
     list-style: none;
     padding: 0;
     margin: 0;
   }
 
-  nav a {
+  .arcade-nav-links li {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .arcade-nav-links a {
+    display: block;
     color: white;
     text-decoration: none;
-    padding: 8px 12px;
+    padding: 10px 12px;
     border-radius: 6px;
+    font-weight: 600;
   }
 
-  nav a:hover,
-  nav a.active {
+  .arcade-nav-links a:hover,
+  .arcade-nav-links a.active {
     background: #365c9a;
+    color: white;
   }
 
-  nav a:focus-visible {
+  .arcade-nav-links a:focus-visible {
     outline: 3px solid #ffcc66;
     outline-offset: 3px;
   }
 
-  .skip-link {
+  .arcade-skip-link {
     position: absolute;
     top: -100px;
     left: 12px;
@@ -109,20 +131,36 @@
     border-radius: 6px;
     background: white;
     color: black;
-    z-index: 10;
+    z-index: 100;
   }
 
-  .skip-link:focus {
+  .arcade-skip-link:focus {
     top: 12px;
   }
 
-  @media (max-width: 600px) {
-    nav {
+  @media (max-width: 800px) {
+    .arcade-nav {
       justify-content: center;
     }
 
-    ul {
+    .arcade-nav-links {
       justify-content: center;
+    }
+  }
+
+  @media (max-width: 600px) {
+    .arcade-nav {
+      padding: 12px;
+      gap: 10px;
+    }
+
+    .arcade-nav-links {
+      gap: 4px;
+    }
+
+    .arcade-nav-links a {
+      font-size: 0.9rem;
+      padding: 8px;
     }
   }
 </style>

@@ -1,0 +1,984 @@
+<script>
+  import { onMount } from 'svelte';
+
+  const API = 'https://hhhhhbtx-arcade-api.onrender.com/api';
+
+  const cells = Array.from({ length: 100 }, (_, i) => ({
+    x: i % 10,
+    y: Math.floor(i / 10)
+  }));
+
+  /** @typedef {{id:string,email:string}} User */
+  /** @typedef {{x:number,y:number,hit:boolean}} Shot */
+  /** @typedef {{id:string,cells:{x:number,y:number}[]}} Ship */
+  /** @typedef {{size:number,shots:Shot[],ships:Ship[],sunkShips:Ship[]}} Board */
+  /** @typedef {{id:string,players:User[],status:string,turn:string|null,winner:string|null,updatedAt:string}} Summary */
+  /** @typedef {Summary & {boards:Board[],playerIndex:number}} Game */
+
+  let email = $state('');
+  let password = $state('');
+  let token = $state('');
+  let user = $state(/** @type {User|null} */ (null));
+  let games = $state(/** @type {Summary[]} */ ([]));
+  let game = $state(/** @type {Game|null} */ (null));
+  let busy = $state(false);
+  let error = $state('');
+  let message = $state('');
+  let polling = false;
+
+  let index = $derived(
+    game?.players.findIndex(p => p.id === user?.id) ?? -1
+  );
+
+  let own = $derived(
+    index >= 0 ? game?.boards[index] : undefined
+  );
+
+  let enemy = $derived(
+    index >= 0 ? game?.boards[1 - index] : undefined
+  );
+
+  let myTurn = $derived(
+    game?.status === 'active' &&
+    game.turn === user?.id
+  );
+
+  /**
+   * @param {string} path
+   * @param {string} [method]
+   * @param {object} [body]
+   */
+  async function request(path, method = 'GET', body) {
+    const headers = new Headers();
+
+    if (token) {
+      headers.set('Authorization', `Bearer ${token}`);
+    }
+
+    if (body !== undefined) {
+      headers.set('Content-Type', 'application/json');
+    }
+
+    const response = await fetch(API + path, {
+      method,
+      headers,
+      body: body === undefined
+        ? undefined
+        : JSON.stringify(body)
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(
+        data.error || `Request failed (${response.status})`
+      );
+    }
+
+    return data;
+  }
+
+  /** @param {unknown} e */
+  function report(e) {
+    error = e instanceof Error
+      ? e.message
+      : 'Request failed';
+  }
+
+  /** @param {() => Promise<void>} action */
+  async function run(action) {
+    if (busy) return;
+
+    busy = true;
+    error = '';
+    message = '';
+
+    try {
+      await action();
+    } catch (e) {
+      report(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function loadGames() {
+    const data = await request('/games');
+    games = data.games || [];
+  }
+
+  /** @param {string} mode */
+  function authenticate(mode) {
+    return run(async () => {
+      const data = await request(
+        `/auth/${mode}`,
+        'POST',
+        { email, password }
+      );
+
+      if (mode === 'signup') {
+        message = 'Account created. Please log in.';
+        return;
+      }
+
+      user = data.user;
+      token = data.token;
+      password = '';
+
+      await loadGames();
+    });
+  }
+
+  function logout() {
+    return run(async () => {
+      await request('/auth/logout', 'POST');
+
+      user = null;
+      token = '';
+      game = null;
+      games = [];
+    });
+  }
+
+  function createGame() {
+    return run(async () => {
+      game = await request('/games', 'POST');
+    });
+  }
+
+  /**
+   * @param {string} id
+   * @param {boolean} join
+   */
+  function openGame(id, join = false) {
+    return run(async () => {
+      game = await request(
+        `/games/${id}${join ? '/players' : ''}`,
+        join ? 'POST' : 'GET'
+      );
+    });
+  }
+
+  function back() {
+    return run(async () => {
+      game = null;
+      await loadGames();
+    });
+  }
+
+  /**
+   * @param {Board|undefined} board
+   * @param {number} x
+   * @param {number} y
+   */
+  function shotAt(board, x, y) {
+    return board?.shots.find(
+      s => s.x === x && s.y === y
+    );
+  }
+
+  /**
+   * @param {Board|undefined} board
+   * @param {number} x
+   * @param {number} y
+   */
+  function kind(board, x, y) {
+    const shot = shotAt(board, x, y);
+
+    if (shot) {
+      return shot.hit ? 'hit' : 'miss';
+    }
+
+    return board?.ships.some(ship =>
+      ship.cells.some(
+        cell => cell.x === x && cell.y === y
+      )
+    ) ? 'ship' : 'water';
+  }
+
+  /**
+   * @param {number} x
+   * @param {number} y
+   */
+  function fire(x, y) {
+    if (
+      !game ||
+      !myTurn ||
+      shotAt(enemy, x, y)
+    ) return;
+
+    const id = game.id;
+
+    return run(async () => {
+      const data = await request(
+        `/games/${id}/shots`,
+        'POST',
+        { x, y }
+      );
+
+      game = data.game;
+      message = data.shot.hit ? 'Hit!' : 'Miss!';
+    });
+  }
+
+  async function refresh() {
+    if (!user || busy || polling) return;
+
+    polling = true;
+
+    const id = game?.id;
+    const session = token;
+
+    try {
+      const data = await request(
+        id ? `/games/${id}` : '/games'
+      );
+
+      if (
+        token !== session ||
+        busy ||
+        game?.id !== id
+      ) return;
+
+      if (id && game) {
+        if (
+          Date.parse(data.updatedAt) >=
+          Date.parse(game.updatedAt)
+        ) {
+          game = data;
+        }
+      } else {
+        games = data.games || [];
+      }
+    } catch (e) {
+      if (token === session && !busy) {
+        report(e);
+      }
+    } finally {
+      polling = false;
+    }
+  }
+
+  onMount(() => {
+    const timer = setInterval(refresh, 3000);
+
+    return () => clearInterval(timer);
+  });
+</script>
+
+<svelte:head>
+  <title>Battleship | Hang Liu's Arcade</title>
+  <meta
+    name="description"
+    content="Play multiplayer Battleship online."
+  />
+</svelte:head>
+
+<main id="main-content" class="bs-page">
+
+  <section class="bs-hero">
+    <span>MULTIPLAYER ARCADE</span>
+    <h1>Battleship</h1>
+    <p>
+      Deploy your fleet. Find your opponent.
+      Rule the ocean.
+    </p>
+  </section>
+
+  {#if error}
+    <p class="bs-error" role="alert">
+      {error}
+    </p>
+  {/if}
+
+  {#if message}
+    <p class="bs-message" role="status">
+      {message}
+    </p>
+  {/if}
+
+  {#if !user}
+
+    <section class="bs-panel bs-auth">
+      <h2>Welcome, Captain!</h2>
+
+      <p>
+        Log in or create an account to start playing.
+      </p>
+
+      <form
+        onsubmit={e => {
+          e.preventDefault();
+          authenticate('login');
+        }}
+      >
+        <label for="email">Email address</label>
+
+        <input
+          id="email"
+          type="email"
+          bind:value={email}
+          placeholder="you@example.com"
+          autocomplete="email"
+          required
+        />
+
+        <label for="password">Password</label>
+
+        <input
+          id="password"
+          type="password"
+          bind:value={password}
+          placeholder="Enter your password"
+          autocomplete="current-password"
+          required
+        />
+
+        <div class="bs-actions">
+
+          <button
+            disabled={busy}
+            type="submit"
+          >
+            {busy ? 'Please wait...' : 'Log In'}
+          </button>
+
+          <button
+            type="button"
+            class="bs-secondary"
+            disabled={busy || !email || !password}
+            onclick={() => authenticate('signup')}
+          >
+            Sign Up
+          </button>
+
+        </div>
+      </form>
+    </section>
+
+  {:else}
+
+    <section class="bs-panel">
+
+      <div class="bs-row">
+
+        <div>
+          <h2>
+            {game ? 'Battle Station' : 'Game Lobby'}
+          </h2>
+
+          <p>Signed in as {user.email}</p>
+        </div>
+
+        <button
+          class="bs-secondary"
+          disabled={busy}
+          onclick={logout}
+        >
+          Log Out
+        </button>
+
+      </div>
+
+      {#if !game}
+
+        <div class="bs-actions">
+
+          <button
+            disabled={busy}
+            onclick={createGame}
+          >
+            Create Game
+          </button>
+
+          <button
+            class="bs-secondary"
+            disabled={busy}
+            onclick={() => run(loadGames)}
+          >
+            Refresh Games
+          </button>
+
+        </div>
+
+        <h3>Available Games</h3>
+
+        {#each games as item (item.id)}
+
+          <div class="bs-row bs-item">
+
+            <div>
+              <strong>
+                Game {item.id.slice(-6)}
+              </strong>
+
+              <p>
+                {item.players.length}/2 players
+              </p>
+
+              <span class="bs-status">
+                {item.status}
+              </span>
+            </div>
+
+            {#if item.players.some(p => p.id === user?.id)}
+
+              <button
+                disabled={busy}
+                onclick={() => openGame(item.id)}
+              >
+                Open Game
+              </button>
+
+            {:else if item.status === 'waiting'}
+
+              <button
+                disabled={busy}
+                onclick={() => openGame(item.id, true)}
+              >
+                Join Game
+              </button>
+
+            {/if}
+
+          </div>
+
+        {:else}
+
+          <p>
+            No games found. Create a game to begin.
+          </p>
+
+        {/each}
+
+      {:else}
+
+        <div class="bs-actions">
+
+          <button
+            class="bs-secondary"
+            disabled={busy}
+            onclick={back}
+          >
+            Back to Lobby
+          </button>
+
+          <button
+            class="bs-secondary"
+            disabled={busy}
+            onclick={refresh}
+          >
+            Refresh Game
+          </button>
+
+        </div>
+
+        <p>
+          Game {game.id.slice(-6)}
+          · {game.players.length}/2 players
+        </p>
+
+        <div class="bs-turn">
+
+          <h3 role="status">
+
+            {#if game.status === 'finished'}
+
+              {game.winner === user.id
+                ? 'You win!'
+                : 'You lose.'}
+
+            {:else if game.status === 'waiting'}
+
+              Waiting for another player...
+
+            {:else if myTurn}
+
+              Your turn — choose a target.
+
+            {:else}
+
+              Opponent's turn
+
+            {/if}
+
+          </h3>
+
+          <p>
+            Opponent:
+            {game.players[1 - index]?.email ?? 'Waiting'}
+          </p>
+
+        </div>
+
+        <div class="bs-boards">
+
+          {#each [
+            {
+              name: 'Your Fleet',
+              board: own,
+              target: false
+            },
+            {
+              name: 'Enemy Waters',
+              board: enemy,
+              target: true
+            }
+          ] as side}
+
+            <div class="bs-board-wrap">
+
+              <h3>{side.name}</h3>
+
+              <div
+                class="bs-board"
+                role="group"
+                aria-label={side.name}
+              >
+
+                {#each cells as cell}
+
+                  {@const state = kind(
+                    side.board,
+                    cell.x,
+                    cell.y
+                  )}
+
+                  {@const label =
+                    `${String.fromCharCode(65 + cell.y)}${cell.x + 1}: ${state}`
+                  }
+
+                  {#if side.target}
+
+                    <button
+                      class={'bs-cell ' + state}
+                      aria-label={label}
+                      disabled={
+                        !myTurn ||
+                        busy ||
+                        !!shotAt(
+                          side.board,
+                          cell.x,
+                          cell.y
+                        )
+                      }
+                      onclick={() => fire(cell.x, cell.y)}
+                    >
+                      {state === 'hit'
+                        ? '×'
+                        : state === 'miss'
+                          ? '•'
+                          : state === 'ship'
+                            ? '■'
+                            : ''}
+                    </button>
+
+                  {:else}
+
+                    <span
+                      class={'bs-cell ' + state}
+                      aria-label={label}
+                      role="img"
+                    >
+                      {state === 'hit'
+                        ? '×'
+                        : state === 'miss'
+                          ? '•'
+                          : state === 'ship'
+                            ? '■'
+                            : ''}
+                    </span>
+
+                  {/if}
+
+                {/each}
+
+              </div>
+
+              <p>
+                Hits:
+                {side.board?.shots.filter(s => s.hit).length ?? 0}
+
+                · Ships sunk:
+                {side.board?.sunkShips.length ?? 0}/5
+              </p>
+
+            </div>
+
+          {/each}
+
+        </div>
+
+        <div class="bs-legend">
+
+          <span>
+            <i class="legend-ship"></i>
+            Ship
+          </span>
+
+          <span>
+            <i class="legend-hit"></i>
+            Hit
+          </span>
+
+          <span>
+            <i class="legend-miss"></i>
+            Miss
+          </span>
+
+          <span>
+            <i class="legend-water"></i>
+            Water
+          </span>
+
+        </div>
+
+      {/if}
+
+    </section>
+
+  {/if}
+
+</main>
+
+<style>
+  .bs-page {
+    display: block;
+    width: 100%;
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 28px 20px 48px;
+    box-sizing: border-box;
+    color: #172033;
+  }
+
+  .bs-hero {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 0;
+    height: auto;
+    box-sizing: border-box;
+    background: linear-gradient(
+      135deg,
+      #172033,
+      #24568a
+    );
+    color: white;
+    padding: 36px 24px;
+    border-radius: 16px;
+    text-align: center;
+    margin: 0 0 28px;
+  }
+
+  .bs-hero h1 {
+    color: white;
+    font-size: 2.8rem;
+    line-height: 1.2;
+    margin: 0;
+    padding: 0;
+  }
+
+  .bs-hero p {
+    color: #dbeafe;
+    margin: 0;
+    padding: 0;
+  }
+
+  .bs-hero span {
+    color: #93c5fd;
+    letter-spacing: 3px;
+    font-size: 0.75rem;
+    font-weight: bold;
+  }
+
+  .bs-panel {
+    display: block;
+    background: white;
+    border: 1px solid #dce3ed;
+    border-radius: 14px;
+    padding: 28px;
+    box-sizing: border-box;
+    color: #172033;
+    box-shadow: 0 4px 16px #1720330d;
+  }
+
+  .bs-auth {
+    width: 100%;
+    max-width: 440px;
+    margin: auto;
+  }
+
+  .bs-panel h2 {
+    color: #172033;
+    font-size: 1.8rem;
+    margin: 0 0 12px;
+  }
+
+  .bs-panel h3 {
+    color: #172033;
+  }
+
+  .bs-panel p {
+    color: #475569;
+    line-height: 1.5;
+  }
+
+  .bs-panel form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 20px;
+  }
+
+  .bs-panel label {
+    font-weight: bold;
+    color: #172033;
+  }
+
+  .bs-panel input {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 12px;
+    border: 1px solid #b9c5d5;
+    border-radius: 8px;
+    background: white;
+    color: #172033;
+    font-size: 1rem;
+  }
+
+  .bs-actions,
+  .bs-row,
+  .bs-legend {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .bs-actions {
+    margin: 12px 0;
+  }
+
+  .bs-row {
+    justify-content: space-between;
+  }
+
+  .bs-item {
+    border: 1px solid #dce3ed;
+    border-radius: 8px;
+    padding: 16px;
+    margin-top: 12px;
+  }
+
+  .bs-page button {
+    background: #365c9a;
+    color: white;
+    border: 1px solid #365c9a;
+    border-radius: 8px;
+    padding: 12px 18px;
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .bs-page button:hover {
+    background: #274778;
+  }
+
+  .bs-page button.bs-secondary {
+    background: white;
+    color: #365c9a;
+  }
+
+  .bs-page button.bs-secondary:hover {
+    background: #eff6ff;
+  }
+
+  .bs-page button:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+
+  .bs-page button:focus-visible,
+  .bs-page input:focus-visible {
+    outline: 3px solid #eab308;
+    outline-offset: 2px;
+  }
+
+  .bs-status {
+    display: inline-block;
+    background: #e2e8f0;
+    color: #172033;
+    border-radius: 20px;
+    padding: 6px 12px;
+    font-size: 0.85rem;
+    font-weight: bold;
+    text-transform: capitalize;
+  }
+
+  .bs-turn {
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    border-radius: 10px;
+    padding: 16px;
+    margin: 20px 0;
+  }
+
+  .bs-turn h3 {
+    margin: 0 0 8px;
+  }
+
+  .bs-turn p {
+    margin: 0;
+  }
+
+  .bs-boards {
+    display: grid;
+    grid-template-columns: repeat(
+      2,
+      minmax(0, 1fr)
+    );
+    gap: 24px;
+  }
+
+  .bs-board-wrap {
+    min-width: 0;
+  }
+
+  .bs-board-wrap h3 {
+    text-align: center;
+  }
+
+  .bs-board {
+    display: grid;
+    grid-template-columns: repeat(
+      10,
+      minmax(0, 1fr)
+    );
+    gap: 3px;
+  }
+
+  .bs-board .bs-cell {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    aspect-ratio: 1;
+    width: 100%;
+    min-width: 0;
+    height: auto;
+    padding: 0;
+    margin: 0;
+    border: 1px solid #93b5d7;
+    border-radius: 3px;
+    font-size: clamp(0.65rem, 2vw, 1.2rem);
+    box-sizing: border-box;
+    color: #172033;
+  }
+
+  .bs-board .water {
+    background: #dbeafe;
+  }
+
+  .bs-board .ship {
+    background: #64748b;
+    color: white;
+  }
+
+  .bs-board .hit {
+    background: #b91c1c;
+    color: white;
+  }
+
+  .bs-board .miss {
+    background: #cbd5e1;
+  }
+
+  .bs-board button:disabled {
+    opacity: 1;
+  }
+
+  .bs-board button:not(:disabled):hover {
+    outline: 2px solid #365c9a;
+    outline-offset: -2px;
+    background: #93c5fd;
+  }
+
+  .bs-error {
+    background: #fee2e2;
+    color: #991b1b;
+    padding: 14px;
+    border-radius: 8px;
+    margin-bottom: 20px;
+  }
+
+  .bs-message {
+    background: #dcfce7;
+    color: #166534;
+    padding: 14px;
+    border-radius: 8px;
+    margin-bottom: 20px;
+  }
+
+  .bs-legend {
+    margin-top: 16px;
+    justify-content: center;
+  }
+
+  .bs-legend span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.9rem;
+  }
+
+  .bs-legend i {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    border: 1px solid #93b5d7;
+    border-radius: 3px;
+  }
+
+  .legend-ship {
+    background: #64748b;
+  }
+
+  .legend-hit {
+    background: #b91c1c;
+  }
+
+  .legend-miss {
+    background: #cbd5e1;
+  }
+
+  .legend-water {
+    background: #dbeafe;
+  }
+
+  @media (max-width: 700px) {
+    .bs-boards {
+      grid-template-columns: 1fr;
+    }
+
+    .bs-page {
+      padding: 16px 12px 32px;
+    }
+
+    .bs-panel {
+      padding: 16px;
+    }
+
+    .bs-hero {
+      padding: 28px 16px;
+    }
+
+    .bs-hero h1 {
+      font-size: 2.2rem;
+    }
+  }
+</style>

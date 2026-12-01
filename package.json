@@ -25,6 +25,6 @@
 		"#lib/*": "./src/lib/*"
 	},
 	"dependencies": {
-		"@hhhhhbtx/arcade-core": "^1.0.1"
+		"@hhhhhbtx/arcade-core": "^1.1.0"
 	}
 }
