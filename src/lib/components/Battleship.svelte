@@ -1,5 +1,6 @@
 
 <script>
+  import { isValidShot, isGameComplete } from '@hhhhhbtx/arcade-core';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
 
@@ -44,9 +45,11 @@
     index >= 0 ? game?.boards[1 - index] : game?.boards[1]
   );
 
+  let fleetDestroyed = $derived(!!own && isGameComplete(own));
+
   let myTurn = $derived(
     index >= 0 &&
-    game?.status === 'active' &&
+    game?.status === 'active' && !fleetDestroyed &&
     game.turn === user?.id
   );
 
@@ -244,7 +247,7 @@
     if (
       !game ||
       !myTurn ||
-      shotAt(enemy, x, y)
+      !enemy || !isValidShot(enemy, x, y)
     ) return;
 
     const id = game.id;

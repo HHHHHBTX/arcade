@@ -1,7 +1,7 @@
-
+import process from 'node:process';
 import { json } from '@sveltejs/kit';
 
-const API = 'https://hhhhhbtx-arcade-api.onrender.com/api';
+const API = (process.env.API_URL ?? 'http://localhost:3000').replace(/\/+$/, '') + '/api';
 const COOKIE = 'arcade_session';
 
 /** @type {import('./$types').RequestHandler} */
