@@ -11,6 +11,8 @@
     { name: 'Crossword', path: '/game' },
     { name: '2048', path: '/2048' },
     { name: 'Battleship', path: '/games/battleship' },
+    { name: 'Liar’s Dice', path: '/games/liarsdice' },
+    { name: 'High Scores', path: '/high-score' },
     { name: 'About', path: '/about' },
     { name: 'Contact', path: '/contact' }
   ];

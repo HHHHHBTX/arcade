@@ -1,0 +1,1 @@
+<script>import {onMount} from 'svelte';let scores=$state([]),error=$state('');onMount(async()=>{try{const r=await fetch('/api/dice/scores');if(!r.ok)throw Error('Scores unavailable');scores=await r.json();}catch(e){error=e.message;}});</script><h1>High scores</h1><p role="status">{error}</p><ol>{#each scores as s}<li>{s._id}: {s.wins} wins</li>{/each}</ol>

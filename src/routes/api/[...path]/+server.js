@@ -10,6 +10,7 @@ async function proxy({ request, params, cookies, fetch, url }) {
   const method = request.method;
 
   const allowed =
+    /^dice\/(ticket|scores|rooms\/[a-f0-9]{12})$/.test(path) ||
     /^auth\/(signup|login|logout|me)$/.test(path) ||
     /^games(?:\/[a-f0-9]{24}(?:\/(?:players|shots))?)?$/.test(path) ||
     (path === 'games/finished' && method === 'GET');
