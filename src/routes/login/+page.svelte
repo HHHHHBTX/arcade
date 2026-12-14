@@ -87,6 +87,7 @@
       </button>
     </form>
 
+    <a class="github-login" href="/auth/github">Sign in with GitHub</a>
     <p class="footer">
       Don't have an account?
       <a href="/register">Create an account</a>
@@ -95,6 +96,7 @@
 </main>
 
 <style>
+  .github-login { display:block; text-align:center; margin-top:16px; padding:14px; border-radius:8px; background:#24292f; color:white; text-decoration:none; }
   .auth-page {
     display: flex;
     justify-content: center;

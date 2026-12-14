@@ -46,19 +46,24 @@
         </li>
       {/each}
     </ul>
-      <div class="arcade-account">
+
+    <div class="arcade-account">
       {#if data.user}
         <span>Signed in as {data.user.email}</span>
+
         <button type="button" onclick={async () => {
           const response = await fetch('/api/auth/logout', {
             method: 'POST'
           });
+
           if (response.ok) {
             window.location.href = '/login';
           } else {
             alert('Unable to log out.');
           }
-        }}>Log Out</button>
+        }}>
+          Log Out
+        </button>
       {:else}
         <a href="/login">Login</a>
         <a href="/register">Register</a>
@@ -158,37 +163,18 @@
     top: 12px;
   }
 
-  @media (max-width: 800px) {
-    .arcade-nav {
-      justify-content: center;
-    }
-
-    .arcade-nav-links {
-      justify-content: center;
-    }
-  }
-
-  @media (max-width: 600px) {
-    .arcade-nav {
-      padding: 12px;
-      gap: 10px;
-    }
-
-    .arcade-nav-links {
-      gap: 4px;
-    }
-
-    .arcade-nav-links a {
-      font-size: 0.9rem;
-      padding: 8px;
-    }
-  }
   .arcade-account {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: 12px;
     padding: 8px;
+    min-width: 0;
+  }
+
+  .arcade-account span {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   .arcade-account a {
@@ -208,5 +194,98 @@
   .arcade-account button:focus-visible {
     outline: 3px solid #ffcc66;
     outline-offset: 3px;
+  }
+
+  .layout-content {
+    width: 100%;
+    min-width: 0;
+  }
+
+  @media (max-width: 800px) {
+    .arcade-nav {
+      justify-content: center;
+    }
+
+    .arcade-nav-links {
+      justify-content: center;
+    }
+  }
+
+  /* Mobile navigation */
+  @media (max-width: 700px) {
+    :global(body) {
+      padding-bottom: 0;
+    }
+
+    .arcade-header {
+      position: static;
+    }
+
+    .arcade-nav {
+      position: static;
+      inset: auto;
+      z-index: auto;
+      background: transparent;
+      border: 0;
+      width: 100%;
+      padding: 12px;
+      gap: 12px;
+    }
+
+    .arcade-brand {
+      width: 100%;
+      text-align: center;
+      white-space: normal;
+    }
+
+    .arcade-nav-links {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      width: 100%;
+      gap: 6px;
+    }
+
+    .arcade-nav-links li {
+      min-width: 0;
+      flex: none;
+    }
+
+    .arcade-nav-links a {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 10px 6px;
+      min-height: 44px;
+      font-size: 0.85rem;
+      line-height: 1.3;
+      border-radius: 6px;
+      color: white;
+      overflow-wrap: anywhere;
+    }
+
+    .arcade-account {
+      width: 100%;
+      min-width: 0;
+      justify-content: center;
+      text-align: center;
+      gap: 8px;
+      padding: 4px 0;
+    }
+
+    .arcade-account span {
+      width: 100%;
+      overflow-wrap: anywhere;
+      font-size: 0.85rem;
+    }
+
+    .arcade-account button {
+      min-height: 44px;
+    }
+
+    .layout-content {
+      width: 100%;
+      min-width: 0;
+    }
   }
 </style>

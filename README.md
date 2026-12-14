@@ -1,104 +1,254 @@
-# Hang Liu's Arcade — CS5610 Project 2
+# Hang Liu's Arcade — CS5610 Project 4
 
-A collection of interactive browser games built with SvelteKit and Svelte 5 for Northeastern University's CS5610 Web Development course.
+## Live Game Night — Liar's Dice
 
-## Live Website
+A collection of interactive browser games built with SvelteKit, Svelte 5, Node.js, Hono, WebSocket, and MongoDB for Northeastern University's CS5610 Web Development course.
 
-https://arcade-hhhhhbtx.vercel.app/
+Project 4 introduces a real-time multiplayer Liar's Dice game with GitHub OAuth authentication.
 
 ## GitHub Repositories
 
-- SvelteKit Application: https://github.com/HHHHHBTX/arcade
-- JavaScript Game Library: https://github.com/HHHHHBTX/arcade-core
+- Frontend: https://github.com/HHHHHBTX/arcade/tree/project4
+- Backend: https://github.com/HHHHHBTX/hhhhhbtx-arcade-api/tree/project4
+- Game Logic Library: https://github.com/HHHHHBTX/arcade-core/tree/project4
+- npm Package: https://www.npmjs.com/package/@hhhhhbtx/arcade-core
 
-## Features
+## Games and Features
 
-The Arcade includes:
+- Crossword
+- 2048
+- Battleship
+- Multiplayer Liar's Dice
+- Email and password authentication
+- GitHub OAuth authentication
+- Real-time multiplayer rooms
+- High score page
+- Responsive game interfaces
 
-- **2048 Game:** Move and merge numbered tiles to reach 2048.
-- **Crossword:** A mini crossword puzzle carried over from Project 1.
-- **Home:** A redesigned landing page featuring both games.
-- **About:** Information about the project and its creator.
-- **Contact:** Contact information and links.
+## Liar's Dice
 
-## Svelte 5 Implementation
+Liar's Dice is a real-time multiplayer game supporting 3–8 players.
 
-This project uses SvelteKit and Svelte 5, including:
+Each player starts with five private dice. Players take turns raising the current bid or challenging the previous player's bid.
 
-- `$state` for reactive game state.
-- `$derived` for computed values.
-- `$props` for component properties.
-- Reusable Svelte components, including `GameTile`, `GameControls`, and `ScoreBoard`.
-- Shared reactive state in `src/lib/gameState.svelte.js`.
-- Keyed each blocks and event callback props.
-- Scoped component styling and responsive layouts.
-- CSS transitions and interactive visual feedback.
+Ones are wild. Bids are ordered by quantity and then by face value.
 
-## Published JavaScript Package
+When a challenge occurs, the server reveals the dice and determines the losing player. The losing player loses one die. Players with no remaining dice are eliminated, and the last remaining player wins.
 
-The 2048 game logic is maintained in a separate, reusable JavaScript package:
+### Multiplayer Features
 
-**Package:** `@hhhhhbtx/arcade-core`
+- Room creation and invitation links
+- Real-time game state synchronization
+- Private dice for each player
+- Server-side game rule validation
+- Online and offline player indicators
+- Disconnection and reconnection handling
+- Disconnection timeout and forfeiture
+- Round transitions and winner determination
 
-**npm:** https://www.npmjs.com/package/@hhhhhbtx/arcade-core
+## Selected Technical Challenge: GitHub OAuth
 
-The package provides four pure JavaScript functions:
+The selected technical challenge for Project 4 is OAuth authentication.
 
-- `move(board, direction)` — moves and merges tiles.
-- `spawn(board, rng)` — adds a new tile to an available position.
-- `canMove(board, direction)` — checks whether a move is valid.
-- `hasMoves(board)` — checks whether any moves remain.
+GitHub OAuth is implemented using the OAuth authorization code flow without a third-party hosted authentication service.
 
-The package contains an internal merge helper named `fuseQuartz`, which handles combining matching tile values during a move.
+### Authentication Flow
 
-The library is independent of Svelte and browser DOM APIs and includes automated tests.
+1. The user selects Sign in with GitHub.
+2. The frontend generates a cryptographically random state value.
+3. The state is stored in a temporary HttpOnly cookie.
+4. The user is redirected to GitHub for authorization.
+5. The callback validates the authorization code and state.
+6. The backend exchanges the authorization code for a GitHub access token.
+7. The backend retrieves the authenticated GitHub user's profile.
+8. The application creates or retrieves the corresponding local user account.
+9. A local session is created and stored in MongoDB.
+10. The user receives an HttpOnly session cookie and can participate in multiplayer games.
 
-Published versions include `1.0.0` and `1.0.1`.
+### Account Linking Strategy
+
+GitHub accounts are identified using their unique GitHub user ID.
+
+GitHub identities and email/password identities are maintained separately. Accounts are not automatically merged based on matching email addresses.
+
+This prevents unauthorized account linking based solely on an email address.
+
+Existing email/password registration and login remain available.
+
+Both authentication methods use the same application session system and can access multiplayer games.
+
+### Security
+
+- Cryptographically random OAuth state values
+- OAuth state validation
+- Temporary OAuth state cookies
+- Server-side access token exchange
+- HttpOnly session cookies
+- Secure cookies in HTTPS environments
+- SameSite cookie protection
+- SHA-256 session token hashing
+- bcrypt password hashing
+- Session expiration and logout invalidation
+- Environment variables for sensitive credentials
+
+GitHub client secrets and database credentials must never be committed to GitHub.
+
+## Additional Feature: Canvas Animation
+
+Although OAuth is the selected technical challenge, Canvas animations are also included to improve the gameplay experience.
+
+The game includes:
+
+- Dice rolling animations
+- Bid progress animations
+- Challenge reveal animations
+
+Animations use requestAnimationFrame and are triggered by game state changes. Reduced-motion preferences are supported.
+
+HTML controls and text-based game information remain available independently of Canvas.
+
+## Real-Time Architecture
+
+The application consists of three main components:
+
+### SvelteKit Frontend
+
+Provides the user interface, authentication pages, game rooms, game controls, and WebSocket client.
+
+### Hono Backend
+
+Handles authentication, WebSocket connections, multiplayer rooms, server-side game validation, and database access.
+
+### Arcade Core
+
+Provides reusable game logic independently of the frontend and backend frameworks.
+
+The published package is:
+
+`@hhhhhbtx/arcade-core@1.2.0`
+
+The package includes game logic for 2048, Battleship, and Liar's Dice, with automated tests.
+
+## WebSocket Protocol
+
+Messages use JSON objects containing a type and payload.
+
+Client message types:
+
+- auth
+- create
+- join
+- start
+- bid
+- challenge
+- next
+
+Server message types:
+
+- ready
+- state
+- error
+
+WebSocket authentication uses short-lived, single-use connection tickets.
+
+Game rooms are maintained in server memory. Completed game results are stored in MongoDB.
 
 ## Getting Started
 
-Install the dependencies:
+### Frontend
 
 ```bash
 npm install
-```
-
-Start the development server:
-
-```bash
 npm run dev
 ```
 
-Create a production build:
+### Backend
 
 ```bash
-npm run build
+npm install
+npm start
 ```
 
-Preview the production build:
+The frontend runs locally on port 5173, and the backend runs on port 3000.
+
+### Frontend Environment Variables
+
+```env
+API_URL=http://localhost:3000
+PUBLIC_WS_URL=ws://localhost:3000/ws/dice
+GITHUB_CLIENT_ID=your_github_client_id
+GITHUB_REDIRECT_URI=http://localhost:5173/auth/github/callback
+```
+
+### Backend Environment Variables
+
+```env
+PORT=3000
+MONGODB_URI=your_mongodb_connection_string
+SOCKET_SECRET=your_random_socket_secret
+FRONTEND_URL=http://localhost:5173
+GITHUB_CLIENT_ID=your_github_client_id
+GITHUB_CLIENT_SECRET=your_github_client_secret
+GITHUB_REDIRECT_URI=http://localhost:5173/auth/github/callback
+```
+
+## Production Deployment
+
+The production deployment uses separate Node.js services for the frontend and backend.
+
+Frontend build command:
 
 ```bash
-npm run preview
+npm ci && npm run build
 ```
+
+Frontend start command:
+
+```bash
+node build
+```
+
+Backend build command:
+
+```bash
+npm ci
+```
+
+Backend start command:
+
+```bash
+npm start
+```
+
+Production environment variables must use the deployed HTTPS and WSS addresses. The GitHub OAuth callback URL must match the production frontend callback route.
+
+Production URLs will be added after deployment and verification.
 
 ## Accessibility and Responsive Design
 
-The application includes semantic HTML, keyboard-accessible navigation, visible focus states, responsive layouts, and controls designed for different screen sizes.
+The application includes semantic HTML, keyboard-accessible controls, visible focus indicators, responsive layouts, text-based game information, and reduced-motion support.
 
-## Deployment
+## Testing
 
-The SvelteKit application is deployed using Vercel.
+Local testing has included:
+
+- Email and password login
+- GitHub OAuth login
+- Three-player multiplayer rooms
+- Starting a game
+- Raising bids
+- Challenging bids
+- Dice reveal and round transitions
+- Online and offline indicators
+- Disconnection and reconnection
+- Game completion
+
+Production deployment, database persistence after server restart, and final accessibility testing remain to be verified.
 
 ## Author
 
 Hang Liu
+
 CS5610 — Web Development
-Northeastern University# Project 4 integration draft
 
-Game: Liar's Dice. Challenge: Canvas and Animation. Extra credit attempted: high scores.
-
-Copy the three directories into your existing Project4 directories, preserving .git and .env. In arcade and hhhhhbtx-arcade-api run npm install (frontend lockfile needs updating). In API .env retain MONGODB_URI and add SOCKET_SECRET (generate a random 32-byte hex secret using node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"). Start API with npm start and frontend with npm run dev. Open /games/liarsdice after signing in. Create a room and share its link with two other distinct accounts in separate browser profiles. Start, bid, challenge, advance rounds and reconnect. For Render use separate Node services; frontend build npm install && npm run build, start node build; API build npm install, start npm start. Set API_URL, PUBLIC_WS_URL (wss://API_HOST/ws/dice), ORIGIN (frontend HTTPS origin), and API FRONTEND_URL, MONGODB_URI, SOCKET_SECRET. Do not commit secrets.
-
-Protocol: JSON {type,payload}. Client auth {ticket}, create {}, join {id}, start {}, bid {quantity,face}, challenge {}, next {}. Server ready {}, state (personalized snapshot), error {message}. Tickets expire in 30 seconds and are single-use. Rooms live in memory. Disconnected players forfeit after 30 seconds; completed results are written to MongoDB. Bids compare quantity then face; ones are wild. Canvas uses requestAnimationFrame for dice rotation, bid progress and challenge bounce; incoming snapshots cancel the previous frame; reduced motion draws the final frame immediately. HTML controls and text remain available.
-
-Not verified: dependency installation, Svelte build, browser integration, Render deployment, Lighthouse, three-account demo. Late join returns a socket error rather than HTTP 409. Spectator and chat not implemented. Review and test before submitting. Writeup must describe actual experience, time, AI use and observed bugs; do not invent these.
+Northeastern University
